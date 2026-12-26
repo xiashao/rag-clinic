@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAG 破案实验室 · 你的知识库为什么总在胡说？ | 知乎 AI Works</title>
+  <meta name="description" content="把知乎高赞硬核技术回答变成可上手破案、实时调参、体检自己文档并一键导出生产代码的交互式 RAG & Agent 诊断工坊。无需 API Key，浏览器端真实计算。" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="2" y="2" width="24" height="24" rx="7" fill="#0066FF"/>
+            <path d="M8.5 10.5H16.5M8.5 14.5H13.5M8.5 18.5H12" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="18.2" cy="17.2" r="3.3" stroke="#fff" stroke-width="2"/>
+            <path d="M20.6 19.6L22.5 21.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1>RAG 破案实验室</h1>
+            <span class="badge badge-zhihu">答案另有玩法</span>
+          </div>
+          <p class="brand-sub">0 API Key 开箱体验 · 切块/BM25/RRF 真算 + 轻量语义向量模拟 · 悬案破译 + 自有文档体检 + 代码导出</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="主功能切换">
+        <button class="nav-tab active" data-tab="clinic" role="tab" aria-selected="true">
+          <span class="tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none"><circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </span>
+          悬案诊所
+          <span class="nav-pill" id="solvedCounter">0/5</span>
+        </button>
+        <button class="nav-tab" data-tab="workshop" role="tab" aria-selected="false">
+          <span class="tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none"><path d="M4 5h12M4 10h12M4 15h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </span>
+          自由工坊
+        </button>
+        <button class="nav-tab" data-tab="agentic" role="tab" aria-selected="false">
+          <span class="tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none"><circle cx="5" cy="5" r="2.2" stroke="currentColor" stroke-width="1.7"/><circle cx="15" cy="10" r="2.2" stroke="currentColor" stroke-width="1.7"/><circle cx="5" cy="15" r="2.2" stroke="currentColor" stroke-width="1.7"/><path d="M7.2 5.8L12.8 9.2M12.8 10.8L7.2 14.2" stroke="currentColor" stroke-width="1.6"/></svg>
+          </span>
+          Agentic 轨迹对比
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="btn btn-ghost btn-sm" id="openExportBtn" title="导出当前参数的生产代码">
+          导出代码
+        </button>
+        <button class="btn btn-ghost btn-sm" id="openByokBtn" title="实验性：可选直连支持 CORS 的 OpenAI 兼容网关或本地 Ollama">
+          <span class="dot-indicator" id="byokDot"></span>BYOK（实验）
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== TAB 1: CASE CLINIC ==================== -->
+    <section id="tab-clinic" class="tab-panel active" role="tabpanel">
+      <!-- Case selector & Rank progress bar -->
+      <div class="case-strip-card">
+        <div class="case-strip-header">
+          <div>
+            <span class="eyebrow">知乎硬核问答交互化 · 5大企业知识库真实翻车案</span>
+            <span class="rank-pill" id="rankBadge">段位：见习排查员</span>
+          </div>
+          <button class="btn btn-primary btn-sm" id="openShareBtn">生成知乎战报</button>
+        </div>
+        <div class="case-pills" id="casePills"></div>
+      </div>
+
+      <!-- Active Case Banner -->
+      <div class="case-banner" id="caseBanner">
+        <div class="case-banner-main">
+          <div class="case-hook-row">
+            <span class="badge badge-outline" id="caseTag">切块失真</span>
+            <span class="badge badge-muted" id="caseDiff">入门</span>
+            <span class="case-hook-text" id="caseHook"></span>
+          </div>
+          <div class="query-box">
+            <div class="query-context" id="caseContext" hidden></div>
+            <div class="query-row">
+              <span class="query-label">用户真实提问</span>
+              <p class="query-text" id="caseQuery"></p>
+            </div>
+          </div>
+        </div>
+        <div class="case-status-box">
+          <div class="status-pill status-fail" id="caseStatusPill">故障复现中</div>
+          <div class="kpi-grid">
+            <div class="kpi-item">
+              <span class="kpi-label" id="kpiRecallLabel">关键召回</span>
+              <strong class="kpi-val" id="kpiRecall">0%</strong>
+            </div>
+            <div class="kpi-item">
+              <span class="kpi-label">忠实度</span>
+              <strong class="kpi-val" id="kpiFaith">0%</strong>
+            </div>
+            <div class="kpi-item">
+              <span class="kpi-label">切片健康</span>
+              <strong class="kpi-val" id="kpiHealth">0</strong>
+            </div>
+            <div class="kpi-item">
+              <span class="kpi-label">幻觉判定</span>
+              <strong class="kpi-val" id="kpiHalluc">存在风险</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main 2-column Workbench -->
+      <div class="workbench">
+        <!-- Left: Control Panel -->
+        <aside class="panel controls-panel">
+          <div class="panel-header">
+            <h2>调参诊断台</h2>
+            <div class="btn-group">
+              <button class="btn btn-xs btn-ghost" id="btnResetCase">恢复故障</button>
+              <button class="btn btn-xs btn-soft" id="btnToggleHint">排查线索</button>
+              <button class="btn btn-xs btn-outline" id="btnApplyFix">一键参考解</button>
+            </div>
+          </div>
+
+          <div class="hint-drawer" id="hintDrawer" hidden>
+            <strong>排查线索：</strong>
+            <span id="hintText"></span>
+          </div>
+
+          <!-- Group 1: Chunking -->
+          <div class="control-group">
+            <div class="control-group-title">1. 文档切块策略（Chunking）</div>
+            <div class="segmented" id="clinicStrategyGroup">
+              <button type="button" data-val="fixed" class="seg-btn">固定硬切</button>
+              <button type="button" data-val="sentence" class="seg-btn">句子边界</button>
+              <button type="button" data-val="markdown" class="seg-btn">Markdown结构</button>
+              <button type="button" data-val="semantic" class="seg-btn">语义段落</button>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>单块大小（Chunk Size）</span>
+                <code id="valChunkSize">120 字</code>
+              </div>
+              <input type="range" id="ctrlChunkSize" min="100" max="480" step="20" value="120" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>滑窗重叠（Overlap）</span>
+                <code id="valOverlap">0 字</code>
+              </div>
+              <input type="range" id="ctrlOverlap" min="0" max="100" step="10" value="0" />
+            </div>
+          </div>
+
+          <!-- Group 2: Hybrid Retrieval -->
+          <div class="control-group">
+            <div class="control-group-title">2. 双路混合检索（Hybrid RRF）</div>
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>BM25 词法权重（α）</span>
+                <code id="valHybrid">25% BM25 / 75% 向量</code>
+              </div>
+              <input type="range" id="ctrlHybrid" min="0" max="100" step="5" value="25" />
+              <div class="slider-scale">
+                <span>纯语义向量</span>
+                <span>RRF 混合平衡</span>
+                <span>纯 BM25 词法</span>
+              </div>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>送入上下文切片数（Top-K）</span>
+                <code id="valTopK">Top-2</code>
+              </div>
+              <input type="range" id="ctrlTopK" min="1" max="6" step="1" value="2" />
+            </div>
+          </div>
+
+          <!-- Group 3: Rerank, Agentic & Guardrails -->
+          <div class="control-group">
+            <div class="control-group-title">3. 精排、Agent 路由与防幻觉护栏</div>
+
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">Rerank 精排去噪</div>
+                <div class="toggle-desc">交叉语义复核，压制已废止旧规与残缺碎片</div>
+              </div>
+              <input type="checkbox" id="ctrlRerank" />
+              <span class="toggle-switch"></span>
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">Query 指代改写</div>
+                <div class="toggle-desc">结合前文补全“它/这个方案”等模糊指代</div>
+              </div>
+              <input type="checkbox" id="ctrlRewrite" />
+              <span class="toggle-switch"></span>
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">Agentic 多步自检补检</div>
+                <div class="toggle-desc">首轮召回后自检缺口，拆分子查询二次补捞</div>
+              </div>
+              <input type="checkbox" id="ctrlAgentic" />
+              <span class="toggle-switch"></span>
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">证据置信度拒答门控</div>
+                <div class="toggle-desc">证据得分低于阈值时拒绝编造，直接安全拒答</div>
+              </div>
+              <input type="checkbox" id="ctrlRefusal" />
+              <span class="toggle-switch"></span>
+            </label>
+
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>最低相关度阈值（Min Score）</span>
+                <code id="valMinScore">0.10</code>
+              </div>
+              <input type="range" id="ctrlMinScore" min="0" max="80" step="5" value="10" />
+            </div>
+          </div>
+        </aside>
+
+        <!-- Right: Live Diagnosis Stage -->
+        <div class="stage-col">
+          <!-- Output Answer & Groundedness Card -->
+          <section class="panel answer-panel">
+            <div class="panel-header">
+              <div class="panel-title-wrap">
+                <h2>系统回答与逐句溯源检查</h2>
+                <span class="badge badge-muted" id="effectiveQueryBadge"></span>
+              </div>
+              <button class="btn btn-xs btn-ghost" id="btnRunByokCase" hidden>用 BYOK 真模型复验</button>
+            </div>
+
+            <div class="answer-stream" id="caseAnswerStream"></div>
+            <div class="byok-output" id="caseByokOutput" hidden></div>
+
+            <div class="diag-list" id="caseDiagList"></div>
+
+            <!-- Principle Unlock Banner (when solved) -->
+            <div class="principle-card" id="principleCard" hidden>
+              <div class="principle-head">
+                <span class="badge badge-success">破案结案 · 知乎硬核原理卡</span>
+                <button class="btn btn-primary btn-xs" id="btnNextCase">进入下一悬案 →</button>
+              </div>
+              <h3 id="principleHeadline"></h3>
+              <p id="principleBody"></p>
+              <div class="principle-takeaway" id="principleTakeaway"></div>
+            </div>
+          </section>
+
+          <!-- Pipeline Inspector Card -->
+          <section class="panel inspector-panel">
+            <div class="subtabs" role="tablist" aria-label="管线透视视图">
+              <button class="subtab active" data-subtab="ranking" role="tab" aria-selected="true">召回排位雷达</button>
+              <button class="subtab" data-subtab="chunks" role="tab" aria-selected="false">切片健康解剖</button>
+              <button class="subtab" data-subtab="docs" role="tab" aria-selected="false">知识库原文</button>
+              <button class="subtab" data-subtab="trace" role="tab" aria-selected="false">执行轨迹 Trace</button>
+            </div>
+
+            <div class="subtab-body active" id="sub-ranking"></div>
+            <div class="subtab-body" id="sub-chunks"></div>
+            <div class="subtab-body" id="sub-docs"></div>
+            <div class="subtab-body" id="sub-trace"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: FREE WORKSHOP ==================== -->
+    <section id="tab-workshop" class="tab-panel" role="tabpanel" hidden>
+      <div class="workshop-header-card">
+        <div>
+          <span class="eyebrow">实用工具模式 · 100% 本地浏览器运行，文档不上传服务器</span>
+          <h2>自有文档 RAG 实时体检与 A/B 调优工坊</h2>
+          <p class="muted-text">粘贴你自己的制度文档、产品手册或技术笔记，实时检测切块断表/孤立标题，对比“朴素默认 RAG”与“你的调优配置”召回差异，并一键导出 LangChain / LlamaIndex / WeKnora 配置。</p>
+        </div>
+        <div class="template-bar">
+          <span class="tpl-label">一键载入样例：</span>
+          <div id="workshopTemplates" class="btn-group"></div>
+          <label class="btn btn-xs btn-outline file-upload-btn">
+            上传 .md/.txt
+            <input type="file" id="workshopFileInput" accept=".md,.txt,.markdown,text/plain,text/markdown" hidden />
+          </label>
+        </div>
+      </div>
+
+      <div class="workshop-grid">
+        <!-- Left: Document + Query + Controls -->
+        <div class="panel workshop-input-panel">
+          <div class="panel-header">
+            <h3>1. 输入知识库文档（Markdown / 纯文本）</h3>
+            <span class="muted-small" id="wsDocStats">0 字 · 0 tok</span>
+          </div>
+          <textarea id="wsDocInput" class="code-textarea" rows="11" placeholder="在这里粘贴你的中文或英文 Markdown 文档..."></textarea>
+
+          <div class="ws-query-wrap">
+            <label for="wsQueryInput" class="control-group-title">2. 输入测试提问（实时触发双路检索与 A/B 对账）</label>
+            <input type="text" id="wsQueryInput" class="text-input" placeholder="例如：专业版 API 触发 ERR-4290 怎么申请临时扩容？" />
+          </div>
+
+          <div class="ws-params">
+            <div class="control-group-title">3. 调优参数（右侧与朴素基线实时 A/B 对比）</div>
+            <div class="segmented" id="wsStrategyGroup">
+              <button type="button" data-val="fixed" class="seg-btn">固定硬切</button>
+              <button type="button" data-val="sentence" class="seg-btn">句子边界</button>
+              <button type="button" data-val="markdown" class="seg-btn active">Markdown结构</button>
+              <button type="button" data-val="semantic" class="seg-btn">语义段落</button>
+            </div>
+
+            <div class="ws-slider-grid">
+              <div class="slider-row">
+                <div class="slider-label"><span>Chunk Size</span><code id="wsValSize">280 字</code></div>
+                <input type="range" id="wsCtrlSize" min="100" max="500" step="20" value="280" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-label"><span>Overlap</span><code id="wsValOverlap">40 字</code></div>
+                <input type="range" id="wsCtrlOverlap" min="0" max="100" step="10" value="40" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-label"><span>BM25 权重</span><code id="wsValHybrid">50%</code></div>
+                <input type="range" id="wsCtrlHybrid" min="0" max="100" step="5" value="50" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-label"><span>Top-K / 阈值</span><code id="wsValTopK">K=3 · ≥0.25</code></div>
+                <div class="dual-range">
+                  <input type="range" id="wsCtrlTopK" min="1" max="6" step="1" value="3" title="Top-K" />
+                  <input type="range" id="wsCtrlMinScore" min="0" max="75" step="5" value="25" title="最低阈值" />
+                </div>
+              </div>
+            </div>
+
+            <div class="ws-toggles">
+              <label class="chip-toggle"><input type="checkbox" id="wsCtrlRerank" checked /><span>开启 Rerank 精排</span></label>
+              <label class="chip-toggle"><input type="checkbox" id="wsCtrlAgentic" /><span>开启 Agentic 补检</span></label>
+              <label class="chip-toggle"><input type="checkbox" id="wsCtrlRefusal" checked /><span>开启拒答门控</span></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: A/B Diff + Chunk Health + Export -->
+        <div class="stage-col">
+          <!-- A/B Comparison Card -->
+          <section class="panel">
+            <div class="panel-header">
+              <h3>A/B 实时对账：朴素基线 vs 你的调优配置</h3>
+              <button class="btn btn-xs btn-primary" id="wsExportQuickBtn">复制生产代码</button>
+            </div>
+            <div class="ab-grid" id="wsAbGrid"></div>
+          </section>
+
+          <!-- Grounded Synthesis Preview -->
+          <section class="panel">
+            <div class="panel-header">
+              <h3>基于当前 Top-K 切片的溯源提取摘要</h3>
+              <button class="btn btn-xs btn-ghost" id="btnRunByokWorkshop" hidden>用 BYOK 真模型回答</button>
+            </div>
+            <div id="wsAnswerPreview" class="answer-stream"></div>
+            <div id="wsByokOutput" class="byok-output" hidden></div>
+          </section>
+
+          <!-- Chunk Health Visualizer -->
+          <section class="panel">
+            <div class="panel-header">
+              <h3>切片健康解剖热力板</h3>
+              <div class="health-summary-pills" id="wsHealthPills"></div>
+            </div>
+            <div id="wsChunkGrid" class="chunk-audit-grid"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: AGENTIC TRACE LAB ==================== -->
+    <section id="tab-agentic" class="tab-panel" role="tabpanel" hidden>
+      <div class="workshop-header-card">
+        <div>
+          <span class="eyebrow">Agent 架构视角 · 单轮 RAG vs 多步自检 Agentic RAG</span>
+          <h2>为什么复杂追问必须升级为 Agentic RAG？</h2>
+          <p class="muted-text">同样一份企业知识库，面对包含「上下文指代 + 跨文档双条件」的真实追问，对比单步直出与 Agent 自检补捞的执行轨迹、证据覆盖率与延迟/Token 代价。</p>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary btn-sm" id="btnPlayAgentic">▶ 逐步推演对比</button>
+          <button class="btn btn-outline btn-sm" id="btnShowAllAgentic">⚡ 展开全部步骤</button>
+          <button class="btn btn-ghost btn-sm" id="btnResetAgentic">重置</button>
+        </div>
+      </div>
+
+      <div class="agentic-query-card">
+        <div class="query-context">前文语境：客户刚询问完 WeKnora 社区版免费方案</div>
+        <div class="query-row">
+          <span class="query-label">多跳追问</span>
+          <p class="query-text">“那它如果部署到海外给欧洲客户用，数据合规怎么满足？授权费怎么算？”</p>
+        </div>
+      </div>
+
+      <div class="agentic-compare-grid">
+        <!-- Left: Naive RAG -->
+        <section class="panel agentic-col">
+          <div class="panel-header">
+            <div>
+              <h3>路线 A：Naive RAG（单轮直出）</h3>
+              <span class="muted-small">固定 Top-2 · 无指代改写 · 无证据自检</span>
+            </div>
+            <span class="badge badge-danger" id="naiveVerdict">待推演</span>
+          </div>
+          <div class="agentic-metrics" id="naiveMetrics"></div>
+          <div class="trace-timeline" id="naiveTraceList"></div>
+          <div class="fact-check-box" id="naiveFactCheck"></div>
+        </section>
+
+        <!-- Right: Agentic RAG -->
+        <section class="panel agentic-col agentic-col-pro">
+          <div class="panel-header">
+            <div>
+              <h3>路线 B：Agentic RAG（自检反思循环）</h3>
+              <span class="muted-small">指代改写 → 首轮检索 → 缺口自检 → 子查询补捞 → 融合溯源</span>
+            </div>
+            <span class="badge badge-success" id="agenticVerdict">待推演</span>
+          </div>
+          <div class="agentic-metrics" id="agenticMetrics"></div>
+          <div class="trace-timeline" id="agenticTraceList"></div>
+          <div class="fact-check-box" id="agenticFactCheck"></div>
+        </section>
+      </div>
+
+      <!-- Engineering Tradeoff Table -->
+      <section class="panel tradeoff-panel">
+        <div class="panel-header">
+          <h3>架构师选型速查表：什么时候用 Naive RAG，什么时候该上 Agentic RAG？<span class="muted-small" style="font-weight:500;margin-left:8px;">（延迟与倍率为生产典型值示例）</span></h3>
+        </div>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>业务场景</th>
+                <th>推荐架构</th>
+                <th>核心手段</th>
+                <th>典型延迟 / Token 成本</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>单文档 FAQ、明确报错码速查</td>
+                <td><span class="badge badge-outline">Hybrid RAG + Rerank</span></td>
+                <td>Markdown 切块 + BM25/向量 RRF + Rerank</td>
+                <td>~200–450 ms · 1× Token（性价比最高）</td>
+              </tr>
+              <tr>
+                <td>多轮口语追问、跨文档对比决策</td>
+                <td><span class="badge badge-zhihu">Agentic RAG</span></td>
+                <td>Query 改写 + 证据自检 + 子查询二次补检</td>
+                <td>~750–1,400 ms · 2.2×–3× Token（显著提召回）</td>
+              </tr>
+              <tr>
+                <td>法务合规、金融/医疗/售后承诺</td>
+                <td><span class="badge badge-success">Grounded RAG + 拒答门控</span></td>
+                <td>严格置信度阈值 + 句级引用校验 + 无据拒答</td>
+                <td>宁可多 100 ms 校验，换取零高危幻觉事故</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>RAG 破案实验室 · 知乎 AI Works「答案另有玩法」参赛作品</span>
+      <span>100% 浏览器本地实时算分 · 零后端依赖 · 灵感源于企业级 RAG 与 Agent 工程一线实践</span>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL: EXPORT CODE ==================== -->
+  <div class="modal-backdrop" id="exportModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+      <div class="modal-header">
+        <h3 id="exportModalTitle">一键导出生产级 RAG 配置与代码</h3>
+        <button class="modal-close" data-close="exportModal" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted-text">已自动同步你当前的调参配置（<span id="exportSourceLabel">悬案诊所</span>），可直接复制到企业知识库项目使用：</p>
+        <div class="segmented segmented-3" id="exportFormatTabs">
+          <button type="button" class="seg-btn active" data-fmt="langchain">Python · LangChain</button>
+          <button type="button" class="seg-btn" data-fmt="llamaindex">Python · LlamaIndex</button>
+          <button type="button" class="seg-btn" data-fmt="weknora">WeKnora 风格 JSON</button>
+        </div>
+        <pre class="code-block"><code id="exportCodeContent"></code></pre>
+      </div>
+      <div class="modal-footer">
+        <span class="copy-toast" id="exportCopyToast"></span>
+        <button class="btn btn-ghost" data-close="exportModal">关闭</button>
+        <button class="btn btn-primary" id="btnCopyExport">复制代码</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: BYOK OPTIONAL LLM ==================== -->
+  <div class="modal-backdrop" id="byokModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="byokModalTitle">
+      <div class="modal-header">
+        <h3 id="byokModalTitle">实验性增强：直连支持 CORS 的 OpenAI 兼容网关（BYOK）</h3>
+        <button class="modal-close" data-close="byokModal" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="callout callout-info">
+          <strong>免配与浏览器 CORS 说明：</strong>本作品核心检索引擎全部在浏览器端 100% 真算，<strong>无需 API Key 即可完整体验</strong>。因本应用为纯静态零后端部署，浏览器直连外部 API 需要目标接口返回 CORS 响应头（推荐使用支持浏览器直连的 <code>https://openrouter.ai/api/v1</code>、本地 <code>http://localhost:11434/v1</code> Ollama 或自建带 CORS 头的网关；部分官方直连端点可能被浏览器拦截）。Key 仅存当前内存，刷新即清。
+        </div>
+        <div class="form-field">
+          <label for="byokBaseUrl">Base URL（需支持浏览器 CORS 的 `/chat/completions`）</label>
+          <input type="url" id="byokBaseUrl" class="text-input" value="https://openrouter.ai/api/v1" placeholder="https://openrouter.ai/api/v1 或 http://localhost:11434/v1" />
+        </div>
+        <div class="form-field">
+          <label for="byokModel">Model 名称</label>
+          <input type="text" id="byokModel" class="text-input" value="deepseek/deepseek-chat" placeholder="deepseek/deepseek-chat / qwen2.5:7b" />
+        </div>
+        <div class="form-field">
+          <label for="byokApiKey">API Key（仅内存保存）</label>
+          <input type="password" id="byokApiKey" class="text-input" placeholder="sk-..." autocomplete="off" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btnClearByok">清除配置</button>
+        <button class="btn btn-primary" id="btnSaveByok">启用内存连接</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ZHIHU SHARE REPORT ==================== -->
+  <div class="modal-backdrop" id="shareModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+      <div class="modal-header">
+        <h3 id="shareModalTitle">我的 RAG 破案战报（知乎讨论区一键分享）</h3>
+        <button class="modal-close" data-close="shareModal" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="share-badge-preview" id="shareBadgePreview"></div>
+        <pre class="code-block"><code id="shareMarkdown"></code></pre>
+      </div>
+      <div class="modal-footer">
+        <span class="copy-toast" id="shareCopyToast"></span>
+        <button class="btn btn-ghost" data-close="shareModal">关闭</button>
+        <button class="btn btn-primary" id="btnCopyShare">复制知乎战报</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/cases.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
